@@ -1,0 +1,156 @@
+<script type="module">
+    import { Controller } from "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js";
+
+    let unityInstance = null;
+    const badge = document.getElementById("tracking-badge");
+    const badgeText = document.getElementById("tracking-text");
+
+    function setTrackingStatus(state, text) {
+      badge.style.display = "flex";
+      badge.className = "state-" + state;
+      badgeText.textContent = text;
+    }
+
+    createUnityInstance(document.querySelector("#unity-canvas"), {
+      dataUrl: "Build/WebARMultiTrack.data.unityweb",
+      frameworkUrl: "Build/WebARMultiTrack.framework.js.unityweb",
+      codeUrl: "Build/WebARMultiTrack.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "DreamEDGE",
+      productName: "WebAR",
+      productVersion: "0.1.0",
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      webglContextAttributes: {
+        alpha: true,
+        premultipliedAlpha: false,
+        powerPreference: "high-performance"
+      }
+    }).then((instance) => {
+      unityInstance = instance;
+    });
+
+    window.initMindARFromUnity = async function(targetFileUrl, unityObjName, maxTrackCount) {
+      const video = document.getElementById("webcam-video");
+      const overlay = document.getElementById("start-overlay");
+      const startBtn = document.getElementById("start-btn");
+
+      const startCameraAndTracking = async () => {
+        overlay.style.display = "none";
+        setTrackingStatus("loading", "Starting camera...");
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30 }
+          }
+        });
+
+        video.srcObject = stream;
+        await new Promise((resolve) => {
+          video.onloadedmetadata = () => {
+            video.width = video.videoWidth;
+            video.height = video.videoHeight;
+            video.play();
+            resolve();
+          };
+        });
+
+        video.style.transform = "none";
+        setTrackingStatus("loading", `Init tracking (${video.videoWidth}x${video.videoHeight})...`);
+
+        let frameCount = 0;
+        const detectedSet = new Set();
+
+        const updateBadgeFromSet = () => {
+          if (detectedSet.size > 0) {
+            const activeIndices = Array.from(detectedSet).sort((a, b) => a - b);
+            const label = activeIndices.length === 1
+              ? "Target #" + activeIndices[0] + " Detected"
+              : "Targets #" + activeIndices.join(", #") + " Detected";
+            setTrackingStatus("detected", label);
+          } else {
+            setTrackingStatus("scanning", "Scanning for Target... (" + frameCount + ")");
+          }
+        };
+
+        const controller = new Controller({
+          inputWidth: video.videoWidth,
+          inputHeight: video.videoHeight,
+          maxTrack: maxTrackCount || 1,
+          filterMinCF: 0.00005,
+          filterBeta: 1500,
+          missTolerance: 6,
+          warmupTolerance: 1,
+          onUpdate: (data) => {
+            if (data.type === "updateMatrix" && unityInstance) {
+              const { targetIndex, worldMatrix } = data;
+              if (worldMatrix) {
+                const isNew = !detectedSet.has(targetIndex);
+                if (isNew) {
+                  detectedSet.add(targetIndex);
+                  updateBadgeFromSet();
+                  unityInstance.SendMessage(unityObjName, "OnTargetStateChanged", targetIndex + "|FOUND");
+                }
+
+                const maxTargets = window.mindarTargetCount || 1;
+                if (window.mindarMatrixBuffer && targetIndex < maxTargets) {
+                  window.mindarMatrixBuffer.set(worldMatrix, targetIndex * 16);
+                  window.mindarMatrixDirtyMask = (window.mindarMatrixDirtyMask || 0) | (1 << targetIndex);
+                } else {
+                  unityInstance.SendMessage(unityObjName, "OnTargetUpdate", targetIndex + "|" + worldMatrix.join(","));
+                }
+              } else {
+                frameCount++;
+                const wasDetected = detectedSet.has(targetIndex);
+                if (wasDetected) {
+                  detectedSet.delete(targetIndex);
+                  unityInstance.SendMessage(unityObjName, "OnTargetStateChanged", targetIndex + "|LOST");
+                }
+                if (detectedSet.size === 0 && (wasDetected || frameCount % 30 === 0)) {
+                  updateBadgeFromSet();
+                }
+              }
+            }
+          }
+        });
+
+        try {
+          const { dimensions } = await controller.addImageTargets(targetFileUrl);
+          const projMatrix = controller.getProjectionMatrix();
+
+          const flatSizes = [];
+          if (dimensions && dimensions.length > 0) {
+            for (let i = 0; i < dimensions.length; i++) {
+              const dim = dimensions[i] || [500, 500];
+              flatSizes.push(dim[0], dim[1]);
+            }
+          } else {
+            flatSizes.push(500, 500);
+          }
+
+          unityInstance.SendMessage(
+            unityObjName,
+            "OnMindARReady",
+            JSON.stringify({ proj: Array.from(projMatrix), sizes: flatSizes })
+          );
+        } catch (err) {
+          setTrackingStatus("error", "Failed to load targets.mind: " + err.message);
+          throw err;
+        }
+
+        await controller.dummyRun(video);
+        setTrackingStatus("scanning", "Scanning for Target...");
+        controller.processVideo(video);
+      };
+
+      overlay.style.display = "flex";
+      startBtn.onclick = () => {
+        startCameraAndTracking().catch((err) => {
+          setTrackingStatus("error", "AR Error: " + err.message);
+        });
+      };
+    };
+  </script>
