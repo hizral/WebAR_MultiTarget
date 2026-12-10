@@ -171,12 +171,14 @@
         overlay.style.display = "none";
         setTrackingStatus("loading", "Starting camera...");
 
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: {
             facingMode: { ideal: "environment" },
-            width: { ideal: 960 },
-            height: { ideal: 540 },
+            width: { ideal: isMobile ? 960 : 1280 },
+            height: { ideal: isMobile ? 540 : 720 },
             frameRate: { ideal: 60, min: 30 }
           }
         });
