@@ -175,9 +175,9 @@
           audio: false,
           video: {
             facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-            frameRate: { ideal: 30 }
+            width: { ideal: 960 },
+            height: { ideal: 540 },
+            frameRate: { ideal: 60, min: 30 }
           }
         });
 
@@ -210,13 +210,14 @@
           }
         };
 
+        // Bypass JS OneEuroFilter (filterMinCF: 1.0, filterBeta: 10000) so Unity handles all smoothing
         const controller = new Controller({
           inputWidth: video.videoWidth,
           inputHeight: video.videoHeight,
           maxTrack: safeMaxTrack,
-          filterMinCF: 0.00005,
-          filterBeta: 1500,
-          missTolerance: 6,
+          filterMinCF: 1.0,
+          filterBeta: 10000,
+          missTolerance: 5,
           warmupTolerance: 1,
           onUpdate: (data) => {
             if (data.type === "updateMatrix" && unityInstance) {
