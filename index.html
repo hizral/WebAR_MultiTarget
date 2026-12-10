@@ -288,31 +288,26 @@
         await controller.dummyRun(visionCanvas);
         setTrackingStatus("scanning", "Scanning for Target...");
 
-        let isProcessing = false;
-        const processFrame = async () => {
-          if (!isProcessing && video.readyState >= 2) {
-            isProcessing = true;
-            try {
-              visionCtx.drawImage(video, 0, 0, inputW, inputH);
-              await controller.process(visionCanvas);
-            } finally {
-              isProcessing = false;
-            }
+        // Continuously copy each new HD video frame onto the smaller visionCanvas
+        const syncVisionCanvas = () => {
+          if (video.readyState >= 2) {
+            visionCtx.drawImage(video, 0, 0, inputW, inputH);
           }
-
           if ("requestVideoFrameCallback" in video) {
-            video.requestVideoFrameCallback(processFrame);
+            video.requestVideoFrameCallback(syncVisionCanvas);
           } else {
-            requestAnimationFrame(processFrame);
+            requestAnimationFrame(syncVisionCanvas);
           }
         };
 
         if ("requestVideoFrameCallback" in video) {
-          video.requestVideoFrameCallback(processFrame);
+          video.requestVideoFrameCallback(syncVisionCanvas);
         } else {
-          requestAnimationFrame(processFrame);
+          requestAnimationFrame(syncVisionCanvas);
         }
-      };
+
+        // Start MindAR's native tracking loop against the downscaled canvas
+        controller.processVideo(visionCanvas);
 
       overlay.style.display = "flex";
       startBtn.onclick = () => {
