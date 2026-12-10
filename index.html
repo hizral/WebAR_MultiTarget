@@ -209,10 +209,12 @@
           }
         };
 
+        const safeMaxTrack = Math.min(Math.max(maxTrackCount || 1, 1), 2);
+
         const controller = new Controller({
           inputWidth: video.videoWidth,
           inputHeight: video.videoHeight,
-          maxTrack: maxTrackCount || 1,
+          maxTrack: safeMaxTrack,
           filterMinCF: 0.00005,
           filterBeta: 1500,
           missTolerance: 6,
