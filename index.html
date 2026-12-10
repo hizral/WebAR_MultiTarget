@@ -129,6 +129,7 @@
     import { Controller } from "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js";
 
     let unityInstance = null;
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     const badge = document.getElementById("tracking-badge");
     const badgeText = document.getElementById("tracking-text");
 
@@ -149,7 +150,7 @@
         companyName: "DreamEDGE",
         productName: "WebAR",
         productVersion: "0.1.0",
-        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+        devicePixelRatio: isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 2),
         webglContextAttributes: {
           alpha: true,
           premultipliedAlpha: false,
@@ -169,7 +170,7 @@
 
       const startCameraAndTracking = async () => {
         overlay.style.display = "none";
-        setTrackingStatus("loading", "Starting camera...");
+        setTrackingStatus("loading", "Starting HD camera...");
 
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
@@ -192,10 +193,21 @@
         });
 
         video.style.transform = "none";
+
+        const visionScale = isMobile ? 0.5 : 1.0;
+        const inputW = Math.round(video.videoWidth * visionScale);
+        const inputH = Math.round(video.videoHeight * visionScale);
+
+        const visionCanvas = document.createElement("canvas");
+        visionCanvas.width = inputW;
+        visionCanvas.height = inputH;
+        const visionCtx = visionCanvas.getContext("2d", { willReadFrequently: true });
+
         setTrackingStatus("loading", `Init tracking (${video.videoWidth}x${video.videoHeight})...`);
 
         let frameCount = 0;
         const detectedSet = new Set();
+        const safeMaxTrack = Math.min(Math.max(maxTrackCount || 1, 1), 2);
 
         const updateBadgeFromSet = () => {
           if (detectedSet.size > 0) {
@@ -209,11 +221,9 @@
           }
         };
 
-        const safeMaxTrack = Math.min(Math.max(maxTrackCount || 1, 1), 2);
-
         const controller = new Controller({
-          inputWidth: video.videoWidth,
-          inputHeight: video.videoHeight,
+          inputWidth: inputW,
+          inputHeight: inputH,
           maxTrack: safeMaxTrack,
           filterMinCF: 0.00005,
           filterBeta: 1500,
@@ -234,8 +244,6 @@
                 if (window.mindarMatrixBuffer && targetIndex < maxTargets) {
                   window.mindarMatrixBuffer.set(worldMatrix, targetIndex * 16);
                   window.mindarMatrixDirtyMask = (window.mindarMatrixDirtyMask || 0) | (1 << targetIndex);
-                } else {
-                  unityInstance.SendMessage(unityObjName, "OnTargetUpdate", targetIndex + "|" + worldMatrix.join(","));
                 }
               } else {
                 frameCount++;
@@ -276,9 +284,34 @@
           throw err;
         }
 
-        await controller.dummyRun(video);
+        visionCtx.drawImage(video, 0, 0, inputW, inputH);
+        await controller.dummyRun(visionCanvas);
         setTrackingStatus("scanning", "Scanning for Target...");
-        controller.processVideo(video);
+
+        let isProcessing = false;
+        const processFrame = async () => {
+          if (!isProcessing && video.readyState >= 2) {
+            isProcessing = true;
+            try {
+              visionCtx.drawImage(video, 0, 0, inputW, inputH);
+              await controller.process(visionCanvas);
+            } finally {
+              isProcessing = false;
+            }
+          }
+
+          if ("requestVideoFrameCallback" in video) {
+            video.requestVideoFrameCallback(processFrame);
+          } else {
+            requestAnimationFrame(processFrame);
+          }
+        };
+
+        if ("requestVideoFrameCallback" in video) {
+          video.requestVideoFrameCallback(processFrame);
+        } else {
+          requestAnimationFrame(processFrame);
+        }
       };
 
       overlay.style.display = "flex";
