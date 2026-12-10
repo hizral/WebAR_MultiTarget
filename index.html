@@ -122,8 +122,8 @@
   </div>
 
   <script
-    src="Build/WebARMultiTrack.loader.js"
-    onerror="document.getElementById('tracking-badge').style.display='flex';document.getElementById('tracking-badge').className='state-error';document.getElementById('tracking-text').textContent='Failed to load Build/WebARMultiTrack.loader.js';">
+    src="Build/BuildWebARMulti.loader.js"
+    onerror="document.getElementById('tracking-badge').style.display='flex';document.getElementById('tracking-badge').className='state-error';document.getElementById('tracking-text').textContent='Failed to load Build/BuildWebARMulti.loader.js';">
   </script>
   <script type="module">
     import { Controller } from "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js";
@@ -139,12 +139,12 @@
     }
 
     if (typeof createUnityInstance !== "function") {
-      setTrackingStatus("error", "Unity loader missing. Check Build/WebARMultiTrack.loader.js.");
+      setTrackingStatus("error", "Unity loader missing. Check Build/BuildWebARMulti.loader.js.");
     } else {
       createUnityInstance(document.querySelector("#unity-canvas"), {
-        dataUrl: "Build/WebARMultiTrack.data.unityweb",
-        frameworkUrl: "Build/WebARMultiTrack.framework.js.unityweb",
-        codeUrl: "Build/WebARMultiTrack.wasm.unityweb",
+        dataUrl: "Build/BuildWebARMulti.data.unityweb",
+        frameworkUrl: "Build/BuildWebARMulti.framework.js.unityweb",
+        codeUrl: "Build/BuildWebARMulti.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DreamEDGE",
         productName: "WebAR",
