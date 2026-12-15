@@ -217,10 +217,10 @@
           inputWidth: video.videoWidth,
           inputHeight: video.videoHeight,
           maxTrack: safeMaxTrack,
-          filterMinCF: 1.0,
-          filterBeta: 10000,
-          missTolerance: 5,
-          warmupTolerance: 1,
+          filterMinCF: isMobile ? 0.01 : 1.0,
+          filterBeta: isMobile ? 100 : 10000,
+          warmupTolerance: isMobile ? 3 : 1,
+          missTolerance: isMobile ? 8 : 5,
           onUpdate: (data) => {
             if (data.type === "updateMatrix" && unityInstance) {
               const { targetIndex, worldMatrix } = data;
